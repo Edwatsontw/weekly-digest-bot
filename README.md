@@ -1,1 +1,53 @@
-# weekly-digest-bot
+# 每週資訊追蹤 Discord 機器人
+
+Claude 的排程任務每週日晚上會整理以下四類資訊，存進這個 repo 的 `reports/`：
+
+- 可提前準備的比賽
+- 近期可報名的競賽與黑客松
+- 獎學金與補助
+- ESP32／嵌入式硬體
+
+這個機器人每 10 分鐘檢查一次 repo，發現新的一期就推送到指定的 Discord 頻道。
+
+## 斜線指令
+
+| 指令 | 作用 |
+|---|---|
+| `/digest` | 顯示最新一期的完整報告 |
+| `/prep` | 只看「可提前準備的比賽」 |
+| `/deadlines` | 列出 14 天內截止的項目 |
+| `/history` | 列出過去的報告，並附上 GitHub 完整版連結 |
+| `/check` | 立刻檢查有沒有新報告（只有具「管理伺服器」權限的人能用） |
+
+## 安裝（Windows）
+
+1. 安裝 Python 3.10 以上版本：https://www.python.org/downloads/ 。安裝時記得勾選「Add python.exe to PATH」。
+2. 把這個 repo 下載到電腦上：用 `git clone`，或在 GitHub 按 Code → Download ZIP 後解壓縮。
+3. 把 `.env.example` 複製一份並改名為 `.env`，用記事本打開，填入：
+   - `DISCORD_TOKEN`：Discord 開發者後台 → Bot → Reset Token
+   - `CHANNEL_ID`：要推送的頻道 ID
+   - `GUILD_ID`（建議填）：伺服器 ID。填了之後斜線指令會立刻出現
+4. 雙擊 `start_bot.bat`。第一次執行會自動建立環境並安裝套件，看到「已登入」就代表機器人已經上線。
+
+### 開機自動啟動
+
+1. 按 `Win + R`，輸入 `shell:startup` 後按 Enter，會打開「啟動」資料夾。
+2. 對 `start_bot.bat` 按右鍵 → 建立捷徑，把捷徑拖進「啟動」資料夾。
+
+`start_bot.bat` 在機器人當掉時，會在 30 秒後自動重新啟動。
+
+### 更新機器人
+
+在資料夾裡執行 `git pull`，或重新下載 ZIP，然後重新啟動 `start_bot.bat`。注意：重新下載 ZIP 時，`.env` 要記得保留下來。
+
+## 檔案說明
+
+| 檔案 | 用途 |
+|---|---|
+| `bot.py` | 機器人主程式 |
+| `render.py` | 把報告轉成 Discord 訊息格式 |
+| `reports/FORMAT.md` | 報告 JSON 格式說明（排程任務照這個格式寫） |
+| `state.json` | 記錄已推送到哪一期，會自動產生 |
+| `bot.log` | 執行紀錄，出問題時先看這裡 |
+
+離線測試排版：`python tests/test_render.py`
