@@ -1,6 +1,7 @@
 """每週資訊追蹤 Discord 機器人。
 
-- 每隔幾分鐘檢查 GitHub repo 裡的 reports/index.json，有新報告就推到指定頻道。
+- 啟動時檢查一次 GitHub repo 裡的 reports/index.json，之後每週固定一天（預設星期一 08:00）再檢查，
+  有還沒推過的新報告就推到指定頻道。
 - 斜線指令：/digest /prep /deadlines /history /check
 設定寫在同資料夾的 .env（參考 .env.example）。
 """
@@ -11,6 +12,7 @@ import logging
 import os
 import sys
 import time
+from datetime import datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 
 import aiohttp
@@ -47,7 +49,18 @@ TOKEN = need("DISCORD_TOKEN")
 CHANNEL_ID = int(need("CHANNEL_ID"))
 REPO = need("GITHUB_REPO")                      # 例如 Edwatsontw/weekly-digest-bot
 BRANCH = os.getenv("GITHUB_BRANCH", "main").strip() or "main"
-POLL_MINUTES = max(2, int(os.getenv("POLL_MINUTES", "10")))
+TAIPEI = timezone(timedelta(hours=8))           # 台灣沒有日光節約時間，固定 UTC+8
+WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"]
+PUSH_WEEKDAY = int(os.getenv("PUSH_WEEKDAY", "1"))  # 1=星期一 … 7=星期日
+if not 1 <= PUSH_WEEKDAY <= 7:
+    log.error("PUSH_WEEKDAY 要填 1～7（1 是星期一）。")
+    sys.exit(1)
+try:
+    _h, _m = (int(x) for x in os.getenv("PUSH_TIME", "08:00").strip().split(":"))
+    PUSH_TIME = dtime(hour=_h, minute=_m, tzinfo=TAIPEI)
+except ValueError:
+    log.error("PUSH_TIME 格式要像 08:00。")
+    sys.exit(1)
 GUILD_ID = os.getenv("GUILD_ID", "").strip()   # 填了的話，斜線指令會立刻出現
 
 RAW_BASE = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/"
@@ -105,7 +118,8 @@ class DigestBot(discord.Client):
         else:
             await self.tree.sync()
             log.info("斜線指令已全域同步（第一次可能要等一段時間才出現）")
-        self.poll.start()
+        self.weekly_push.start()
+        self.loop.create_task(self.startup_check())
 
     async def close(self):
         if self.http_session:
@@ -113,7 +127,8 @@ class DigestBot(discord.Client):
         await super().close()
 
     async def on_ready(self):
-        log.info("已登入：%s（每 %d 分鐘檢查一次 %s）", self.user, POLL_MINUTES, REPO)
+        log.info("已登入：%s（每週%s %s 檢查 %s）", self.user,
+                 WEEKDAYS[PUSH_WEEKDAY - 1], PUSH_TIME.strftime("%H:%M"), REPO)
 
     async def latest_report(self) -> dict | None:
         index = await get_index(self.http_session)
@@ -137,15 +152,25 @@ class DigestBot(discord.Client):
         log.info("已推送 %s 的報告", latest["date"])
         return f"已推送 {latest['date']} 的報告。"
 
-    @tasks.loop(minutes=POLL_MINUTES)
-    async def poll(self):
+    async def safe_check(self, reason: str):
         try:
-            await self.check_new()
+            log.info("%s：%s", reason, await self.check_new())
         except Exception:
-            log.exception("檢查新報告時發生錯誤，下一輪再試")
+            log.exception("%s時發生錯誤", reason)
 
-    @poll.before_loop
-    async def before_poll(self):
+    async def startup_check(self):
+        """啟動時檢查一次（斷線重連不會重跑）。"""
+        await self.wait_until_ready()
+        await self.safe_check("啟動檢查")
+
+    @tasks.loop(time=PUSH_TIME)
+    async def weekly_push(self):
+        # tasks.loop 每天這個時間觸發，只有指定的星期幾才真的檢查
+        if datetime.now(TAIPEI).isoweekday() == PUSH_WEEKDAY:
+            await self.safe_check("每週推送")
+
+    @weekly_push.before_loop
+    async def before_weekly(self):
         await self.wait_until_ready()
 
 
