@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>每週資訊追蹤機器人：互動展示</title>
-<meta name="claude:search" content="每週資訊追蹤 Discord 機器人的互動展示頁。可以按斜線指令按鈕，輸入天數、日期和關鍵字篩選快截止的比賽，也能貼上一份 JSON 報告檢查格式並預覽。外觀像 Discord 的彩色卡片。">
+<meta name="claude:search" content="每週資訊追蹤 Discord 機器人的互動展示頁。可以按斜線指令按鈕，輸入天數、日期和關鍵字篩選快截止的比賽，也能貼上一份 JSON 報告檢查格式並預覽，或把截止日下載成日曆檔加進行事曆。外觀像 Discord 的彩色卡片。">
 <style>
 :root{--bg:#f6f7f9;--card:#fff;--ink:#1f2328;--mut:#5b636e;--line:#d8dde3;--acc:#5865f2}
 @media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#202329;--ink:#e8eaed;--mut:#a3aab3;--line:#353a42;--acc:#8891f7}}
@@ -38,12 +38,14 @@ a{color:var(--acc)}
     <button data-c="digest" class="on">/digest 完整報告</button>
     <button data-c="prep">/prep 可提前準備</button>
     <button data-c="deadlines">/deadlines 快截止</button>
+    <button id="icsAll" type="button">全部截止日加進行事曆</button>
   </div>
   <div class="row" style="margin-top:10px">
     <label>幾天內截止：<input id="days" type="number" min="1" max="365" value="14" style="width:80px"></label>
     <label>以這天計算：<input id="today" type="date"></label>
     <label>關鍵字：<input id="kw" placeholder="例如：黑客松" style="width:160px"></label>
   </div>
+  <p class="note">「加進行事曆」會下載一個日曆檔（.ics），用 Google 日曆的「匯入」或直接打開就能加入，截止前 7 天和 1 天會提醒。</p>
   <div class="cmd" id="cmdline"></div>
   <div id="out" aria-live="polite"></div>
 </div>
@@ -91,6 +93,27 @@ function validate(r){
   return errs;
 }
 
+function icsText(s){return String(s||"").replace(/\\/g,"\\\\").replace(/;/g,"\\;").replace(/,/g,"\\,").replace(/\r?\n/g,"\\n");}
+function ymd(d){return `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,"0")}${String(d.getDate()).padStart(2,"0")}`;}
+function icsEvent(it){
+  const d=toDate(it.deadline), end=new Date(d.getFullYear(),d.getMonth(),d.getDate()+1);
+  const desc=Object.entries(it.fields||{}).map(([k,v])=>`${k}：${v}`).join("\n")+"\n來源："+it.url;
+  let x=0; for(const c of it.name+"|"+it.deadline) x=(x*31+c.codePointAt(0))>>>0;
+  const uid=`wdb-${ymd(d)}-${x.toString(36)}@weekly-digest-bot`;
+  const alarm=n=>["BEGIN:VALARM","ACTION:DISPLAY",`DESCRIPTION:${icsText(it.name)} 剩 ${n} 天截止`,`TRIGGER:-P${n}D`,"END:VALARM"];
+  return ["BEGIN:VEVENT",`UID:${uid}`,`DTSTAMP:${ymd(new Date())}T000000Z`,`DTSTART;VALUE=DATE:${ymd(d)}`,`DTEND;VALUE=DATE:${ymd(end)}`,
+    `SUMMARY:${icsText("截止："+it.name)}`,`DESCRIPTION:${icsText(desc)}`,`URL:${it.url}`,...alarm(7),...alarm(1),"END:VEVENT"];
+}
+function downloadIcs(items,name){
+  const ev=items.filter(it=>toDate(it.deadline));
+  if(!ev.length) return false;
+  const lines=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//weekly-digest-bot//demo//ZH","CALSCALE:GREGORIAN",...ev.flatMap(icsEvent),"END:VCALENDAR"];
+  const url=URL.createObjectURL(new Blob([lines.join("\r\n")],{type:"text/calendar;charset=utf-8"}));
+  const a=document.createElement("a"); a.href=url; a.download=name; document.body.append(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000); return true;
+}
+function allItems(){return report.sections.flatMap(s=>s.items||[]);}
+
 function render(){
   const today = toDate($("#today").value) || new Date();
   const N = Math.max(1, parseInt($("#days").value,10)||14);
@@ -114,7 +137,9 @@ function render(){
       if(d!=null) b.append(el("span","tag", d<0? "已截止" : `剩 ${d} 天`));
       div.append(b);
       for(const [k,v] of Object.entries(it.fields||{})){const f=el("div","f"); f.append(el("strong",null,k+"："), document.createTextNode(v)); div.append(f);}
-      const a=el("a",null,"🔗 來源"); a.href=it.url; a.target="_blank"; a.rel="noopener"; const f=el("div","f"); f.append(a); div.append(f);
+      const a=el("a",null,"🔗 來源"); a.href=it.url; a.target="_blank"; a.rel="noopener"; const f=el("div","f"); f.append(a);
+      if(toDate(it.deadline)){ const cb=el("button",null,"加進行事曆"); cb.type="button"; cb.style.marginLeft="10px"; cb.onclick=()=>downloadIcs([it],"截止日_"+it.deadline+".ics"); f.append(cb); }
+      div.append(f);
       box.append(div);
     }
     out.append(box);
@@ -124,6 +149,7 @@ function render(){
 
 document.querySelectorAll("#cmds button").forEach(b=>b.onclick=()=>{cmd=b.dataset.c; document.querySelectorAll("#cmds button").forEach(x=>x.classList.toggle("on",x===b)); render();});
 ["#days","#today","#kw"].forEach(s=>$(s).addEventListener("input",render));
+$("#icsAll").onclick=()=>{ if(!downloadIcs(allItems(),"每週資訊追蹤_截止日.ics")) $("#out").prepend(el("p","note","這份報告沒有標截止日的項目。")); };
 $("#load").onclick=()=>{
   const msg=$("#msg"); msg.replaceChildren();
   let r; try{ r=JSON.parse($("#json").value); }catch(e){ msg.append(el("p","err","看不懂這段 JSON：可能少了逗號、引號或括號。")); return; }
