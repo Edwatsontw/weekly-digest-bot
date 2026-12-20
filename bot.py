@@ -22,6 +22,7 @@ from discord.ext import tasks
 from dotenv import load_dotenv
 
 import render
+import reminders
 
 HERE = Path(__file__).resolve().parent
 load_dotenv(HERE / ".env")
@@ -62,6 +63,14 @@ except ValueError:
     log.error("PUSH_TIME 格式要像 08:00。")
     sys.exit(1)
 GUILD_ID = os.getenv("GUILD_ID", "").strip()   # 填了的話，斜線指令會立刻出現
+# 截止前提醒：每天這個時間檢查一次，剩 REMIND_DAYS 裡的天數就提醒（預設 7 天和 1 天）
+REMIND_DAYS = reminders.parse_days(os.getenv("REMIND_DAYS", "7,1"))
+try:
+    _rh, _rm = (int(x) for x in os.getenv("REMIND_TIME", "09:00").strip().split(":"))
+    REMIND_TIME = dtime(hour=_rh, minute=_rm, tzinfo=TAIPEI)
+except ValueError:
+    log.error("REMIND_TIME 格式要像 09:00。")
+    sys.exit(1)
 
 RAW_BASE = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/"
 STATE_FILE = HERE / "state.json"
@@ -119,6 +128,7 @@ class DigestBot(discord.Client):
             await self.tree.sync()
             log.info("斜線指令已全域同步（第一次可能要等一段時間才出現）")
         self.weekly_push.start()
+        self.daily_remind.start()
         self.loop.create_task(self.startup_check())
 
     async def close(self):
@@ -162,6 +172,7 @@ class DigestBot(discord.Client):
         """啟動時檢查一次（斷線重連不會重跑）。"""
         await self.wait_until_ready()
         await self.safe_check("啟動檢查")
+        await self.safe_remind("啟動提醒檢查")
 
     @tasks.loop(time=PUSH_TIME)
     async def weekly_push(self):
@@ -171,6 +182,37 @@ class DigestBot(discord.Client):
 
     @weekly_push.before_loop
     async def before_weekly(self):
+        await self.wait_until_ready()
+
+    async def send_reminders(self) -> str:
+        """最新報告裡剩 REMIND_DAYS 天截止的項目，各提醒一次。"""
+        report = await self.latest_report()
+        if not report:
+            return "repo 裡還沒有任何報告。"
+        sent = set(self.state.get("reminded") or [])
+        due = reminders.due_reminders(report, datetime.now(TAIPEI).date(), REMIND_DAYS, sent)
+        if not due:
+            return "今天沒有要提醒的截止日。"
+        channel = self.get_channel(CHANNEL_ID) or await self.fetch_channel(CHANNEL_ID)
+        for key, item, left in due:
+            await channel.send(embed=render.reminder_embed(item, left, str(item.get("deadline"))))
+            sent.add(key)
+        self.state["reminded"] = sorted(sent)[-300:]   # 只留最近的紀錄，檔案不會越長越大
+        save_state(self.state)
+        return f"已提醒 {len(due)} 項。"
+
+    async def safe_remind(self, reason: str):
+        try:
+            log.info("%s：%s", reason, await self.send_reminders())
+        except Exception:
+            log.exception("%s時發生錯誤", reason)
+
+    @tasks.loop(time=REMIND_TIME)
+    async def daily_remind(self):
+        await self.safe_remind("每日提醒檢查")
+
+    @daily_remind.before_loop
+    async def before_remind(self):
         await self.wait_until_ready()
 
 

@@ -9,6 +9,10 @@ Claude 的排程任務每週日晚上會整理以下四類資訊，存進這個 
 
 這個機器人在**啟動時檢查一次**，之後**每週一 08:00（台北時間）**固定檢查。只要有還沒推過的新報告，就推到指定的 Discord 頻道。推送的星期和時間可以在 `.env` 的 `PUSH_WEEKDAY`、`PUSH_TIME` 修改。
 
+## 截止前提醒
+
+每天 09:00（台北時間）檢查最新一期報告，項目剩 7 天或 1 天截止時，在頻道發一則提醒。同一項只提醒一次，機器人啟動時也會先檢查一次。天數和時間可以在 `.env` 的 `REMIND_DAYS`、`REMIND_TIME` 修改。報告的項目要有 `deadline` 欄位才會提醒（見 `reports/FORMAT.md`）。
+
 ## 斜線指令
 
 | 指令 | 作用 |
@@ -46,8 +50,9 @@ Claude 的排程任務每週日晚上會整理以下四類資訊，存進這個 
 |---|---|
 | `bot.py` | 機器人主程式 |
 | `render.py` | 把報告轉成 Discord 訊息格式 |
+| `reminders.py` | 找出快截止、要提醒的項目 |
 | `reports/FORMAT.md` | 報告 JSON 格式說明（排程任務照這個格式寫） |
 | `state.json` | 記錄已推送到哪一期，會自動產生 |
 | `bot.log` | 執行紀錄，出問題時先看這裡 |
 
-離線測試排版：`python tests/test_render.py`
+離線測試排版：`python tests/test_render.py`；測試提醒：`python tests/test_reminders.py`

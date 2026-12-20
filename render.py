@@ -131,3 +131,13 @@ def batch_embeds(embeds: list[discord.Embed]) -> list[list[discord.Embed]]:
     if cur:
         batches.append(cur)
     return batches
+
+
+def reminder_embed(item: dict, days_left: int, deadline: str) -> discord.Embed:
+    """截止前提醒用的卡片。"""
+    when = "明天截止" if days_left == 1 else ("今天截止" if days_left == 0 else f"剩 {days_left} 天截止")
+    name, value = render_item(item)
+    e = discord.Embed(title=_cut(f"⏰ {when}：{item.get('name') or '（未命名）'}", 256),
+                      description=_cut(f"截止日：{deadline}\n{value}", 4000), color=0xE74C3C)
+    e.set_footer(text="每週資訊追蹤｜截止前提醒")
+    return e
