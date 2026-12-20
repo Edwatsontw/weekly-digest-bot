@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每週資訊追蹤機器人：互動展示</title>
+<meta name="claude:search" content="每週資訊追蹤 Discord 機器人的互動展示頁。可以按斜線指令按鈕，輸入天數、日期和關鍵字篩選快截止的比賽，也能貼上一份 JSON 報告檢查格式並預覽。外觀像 Discord 的彩色卡片。">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--ink:#1f2328;--mut:#5b636e;--line:#d8dde3;--acc:#5865f2}
+@media (prefers-color-scheme:dark){:root{--bg:#16181c;--card:#202329;--ink:#e8eaed;--mut:#a3aab3;--line:#353a42;--acc:#8891f7}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 16px 60px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:28px 0 8px}
+p.lead{color:var(--mut);margin:0 0 16px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin:12px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on,button.main{background:var(--acc);border-color:var(--acc);color:#fff}
+input,select{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 10px}
+textarea{width:100%;min-height:160px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:10px;font-family:ui-monospace,Consolas,monospace;font-size:13px}
+.cmd{font-family:ui-monospace,Consolas,monospace;color:var(--mut);margin:10px 0 6px}
+.embed{border-left:4px solid #95a5a6;background:var(--bg);border-radius:6px;padding:10px 14px;margin:8px 0}
+.embed h3{margin:0 0 6px;font-size:16px}.item{margin:8px 0}.item b{display:block}
+.f{color:var(--mut);font-size:14px}.f strong{color:var(--ink)}
+.err{color:#d1453b}.ok{color:#1a8a4a}.note{color:var(--mut);font-size:14px}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:0 8px;margin-left:6px;color:var(--mut)}
+a{color:var(--acc)}
+</style>
+</head>
+<body><main>
+<h1>每週資訊追蹤機器人</h1>
+<p class="lead">我用 vibe coding 做的工具：每週自動整理比賽、獎學金和 ESP32 消息，推到我的 Discord 頻道。這頁在瀏覽器裡模擬機器人的斜線指令，不連 Discord、不送出任何資料。</p>
+
+<h2>1　試試斜線指令</h2>
+<div class="panel">
+  <div class="row" id="cmds">
+    <button data-c="digest" class="on">/digest 完整報告</button>
+    <button data-c="prep">/prep 可提前準備</button>
+    <button data-c="deadlines">/deadlines 快截止</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label>幾天內截止：<input id="days" type="number" min="1" max="365" value="14" style="width:80px"></label>
+    <label>以這天計算：<input id="today" type="date"></label>
+    <label>關鍵字：<input id="kw" placeholder="例如：黑客松" style="width:160px"></label>
+  </div>
+  <div class="cmd" id="cmdline"></div>
+  <div id="out" aria-live="polite"></div>
+</div>
+
+<h2>2　貼上一期報告，檢查格式並預覽</h2>
+<div class="panel">
+  <p class="note">排程任務每週照固定格式寫一份 JSON 報告，機器人讀它再推到頻道。貼上一份報告，這裡會檢查格式哪裡不對，沒問題就換成它來跑上面的指令。</p>
+  <textarea id="json" spellcheck="false"></textarea>
+  <div class="row" style="margin-top:8px">
+    <button class="main" id="load">檢查並使用這份報告</button>
+    <button id="reset">換回示範報告</button>
+  </div>
+  <div id="msg" aria-live="polite"></div>
+</div>
+
+<p class="note">示範報告只放我對照過官方頁面的項目，旺宏金矽獎的 1/11 截止日來自排程整理，還沒對照官方簡章。程式碼：<a href="https://github.com/Edwatsontw/weekly-digest-bot">github.com/Edwatsontw/weekly-digest-bot</a></p>
+</main>
+<script>
+const SAMPLE = {"date": "2026-12-20", "generated_at": "2026-12-20T20:51:00+08:00", "summary": "示範用報告：只放已對照官方頁面的項目。台積電 IT CareerHack 12/27 報名截止，旺宏金矽獎可以開始準備。", "sections": [{"key": "prep", "title": "可提前準備的比賽", "note": "", "items": [{"name": "第 27 屆旺宏金矽獎", "url": "https://www.mxeduc.org.tw/SiliconAwards", "urgent": false, "deadline": "2027-01-11", "fields": {"主辦單位": "旺宏教育基金會", "類型": "半導體應用競賽", "預計時間": "排程整理寫報名 1/11 截止（還沒對照官方簡章）；第 26 屆是 2026/1/12 截止、作品企劃書 3/23 到 4/7 繳交", "獎金或特點": "第 26 屆的新手獎（大專生隊伍）每隊 20 萬元", "適合沿用的專題": "SafeWay 智慧尾燈"}}]}, {"key": "competitions", "title": "近期可報名的競賽與黑客松", "note": "", "items": [{"name": "TSMC IT CareerHack", "url": "https://www.tsmc.com/static/english/careers/Careerhack/index.html", "urgent": true, "deadline": "2026-12-27", "fields": {"主辦單位": "台積電", "類型": "黑客松", "時間": "12/27（日）線上報名截止，2027/2/12–13 Hack Day 競賽"}}]}, {"key": "scholarships", "title": "獎學金與補助", "note": "示範報告未放此類項目", "items": []}, {"key": "esp32", "title": "ESP32／嵌入式硬體", "note": "示範報告未放此類項目", "items": []}]};
+const COLORS = {prep:"#2ECC71",competitions:"#3498DB",scholarships:"#F1C40F",esp32:"#E67E22"};
+const KEYS = ["prep","competitions","scholarships","esp32"];
+let report = SAMPLE, cmd = "digest";
+const $ = s => document.querySelector(s);
+function el(t, cls, text){const e=document.createElement(t); if(cls) e.className=cls; if(text!=null) e.textContent=text; return e;}
+function toDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||""); return m? new Date(+m[1],+m[2]-1,+m[3]) : null;}
+function daysLeft(item, today){const d=toDate(item.deadline); return d? Math.round((d-today)/864e5) : null;}
+
+function validate(r){
+  const errs=[];
+  if(typeof r!=="object"||r===null||Array.isArray(r)) return ["最外層要是一個物件 { … }"];
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r.date||"")) errs.push("缺少 date，或不是 YYYY-MM-DD 格式");
+  if(!Array.isArray(r.sections)) {errs.push("缺少 sections 陣列"); return errs;}
+  r.sections.forEach((s,i)=>{
+    const where=`第 ${i+1} 個區塊`;
+    if(!KEYS.includes(s.key)) errs.push(`${where}的 key 要是 ${KEYS.join("、")} 其中之一`);
+    if(!Array.isArray(s.items)) {errs.push(`${where}缺少 items 陣列（沒有消息就給 []）`); return;}
+    s.items.forEach((it,j)=>{
+      const w=`${where}第 ${j+1} 項`;
+      if(!it.name) errs.push(`${w}缺少 name`);
+      if(!/^https?:\/\//.test(it.url||"")) errs.push(`${w}缺少來源網址 url（每一項都要有）`);
+      if(it.deadline && !toDate(it.deadline)) errs.push(`${w}的 deadline 不是 YYYY-MM-DD 格式`);
+      for(const [k,v] of Object.entries(it.fields||{})) if(String(v).length>1024) errs.push(`${w}的「${k}」超過 Discord 上限 1024 字`);
+    });
+  });
+  return errs;
+}
+
+function render(){
+  const today = toDate($("#today").value) || new Date();
+  const N = Math.max(1, parseInt($("#days").value,10)||14);
+  const kw = $("#kw").value.trim().toLowerCase();
+  const out=$("#out"); out.replaceChildren();
+  $("#cmdline").textContent = "/"+cmd + (cmd==="deadlines" ? `（${N} 天內）` : "") + (kw? `　關鍵字：${kw}` : "");
+  if(cmd==="digest" && report.summary) out.append(el("p",null,`${report.date} 本週重點：${report.summary}`));
+  let shown=0;
+  for(const s of report.sections){
+    if(cmd==="prep" && s.key!=="prep") continue;
+    let items = s.items.filter(it=> !kw || JSON.stringify(it).toLowerCase().includes(kw));
+    if(cmd==="deadlines") items = items.filter(it=>{const d=daysLeft(it,today); return d!=null && d>=0 && d<=N;});
+    if(cmd==="deadlines" && !items.length) continue;
+    const box=el("div","embed"); box.style.borderLeftColor=COLORS[s.key]||"#95a5a6";
+    box.append(el("h3",null,s.title||s.key));
+    if(!items.length) box.append(el("div","note", kw? "沒有符合關鍵字的項目" : (s.note||"本週無新消息")));
+    for(const it of items){
+      shown++;
+      const d=daysLeft(it,today), urgent = it.urgent || (d!=null && d>=0 && d<=14);
+      const div=el("div","item"); const b=el("b",null,(urgent?"⚠️ ":"")+it.name);
+      if(d!=null) b.append(el("span","tag", d<0? "已截止" : `剩 ${d} 天`));
+      div.append(b);
+      for(const [k,v] of Object.entries(it.fields||{})){const f=el("div","f"); f.append(el("strong",null,k+"："), document.createTextNode(v)); div.append(f);}
+      const a=el("a",null,"🔗 來源"); a.href=it.url; a.target="_blank"; a.rel="noopener"; const f=el("div","f"); f.append(a); div.append(f);
+      box.append(div);
+    }
+    out.append(box);
+  }
+  if(cmd==="deadlines" && !shown) out.append(el("p","note",`${N} 天內沒有要截止的項目。`));
+}
+
+document.querySelectorAll("#cmds button").forEach(b=>b.onclick=()=>{cmd=b.dataset.c; document.querySelectorAll("#cmds button").forEach(x=>x.classList.toggle("on",x===b)); render();});
+["#days","#today","#kw"].forEach(s=>$(s).addEventListener("input",render));
+$("#load").onclick=()=>{
+  const msg=$("#msg"); msg.replaceChildren();
+  let r; try{ r=JSON.parse($("#json").value); }catch(e){ msg.append(el("p","err","看不懂這段 JSON：可能少了逗號、引號或括號。")); return; }
+  const errs=validate(r);
+  if(errs.length){ msg.append(el("p","err",`找到 ${errs.length} 個問題，機器人會讀不了：`)); const ul=el("ul"); errs.slice(0,12).forEach(e=>ul.append(el("li","err",e))); msg.append(ul); return; }
+  report=r; msg.append(el("p","ok",`格式正確，已改用 ${r.date} 這期報告。`)); render();
+};
+$("#reset").onclick=()=>{report=SAMPLE; $("#json").value=JSON.stringify(SAMPLE,null,2); $("#msg").replaceChildren(el("p","ok","已換回示範報告。")); render();};
+const t=new Date(); $("#today").value=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`;
+$("#json").value=JSON.stringify(SAMPLE,null,2);
+render();
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body></html>

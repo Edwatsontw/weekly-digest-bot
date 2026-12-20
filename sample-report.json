@@ -1,0 +1,57 @@
+{
+  "date": "2026-12-20",
+  "generated_at": "2026-12-20T20:51:00+08:00",
+  "summary": "示範用報告：只放已對照官方頁面的項目。台積電 IT CareerHack 12/27 報名截止，旺宏金矽獎可以開始準備。",
+  "sections": [
+    {
+      "key": "prep",
+      "title": "可提前準備的比賽",
+      "note": "",
+      "items": [
+        {
+          "name": "第 27 屆旺宏金矽獎",
+          "url": "https://www.mxeduc.org.tw/SiliconAwards",
+          "urgent": false,
+          "deadline": "2027-01-11",
+          "fields": {
+            "主辦單位": "旺宏教育基金會",
+            "類型": "半導體應用競賽",
+            "預計時間": "排程整理寫報名 1/11 截止（還沒對照官方簡章）；第 26 屆是 2026/1/12 截止、作品企劃書 3/23 到 4/7 繳交",
+            "獎金或特點": "第 26 屆的新手獎（大專生隊伍）每隊 20 萬元",
+            "適合沿用的專題": "SafeWay 智慧尾燈"
+          }
+        }
+      ]
+    },
+    {
+      "key": "competitions",
+      "title": "近期可報名的競賽與黑客松",
+      "note": "",
+      "items": [
+        {
+          "name": "TSMC IT CareerHack",
+          "url": "https://www.tsmc.com/static/english/careers/Careerhack/index.html",
+          "urgent": true,
+          "deadline": "2026-12-27",
+          "fields": {
+            "主辦單位": "台積電",
+            "類型": "黑客松",
+            "時間": "12/27（日）線上報名截止，2027/2/12–13 Hack Day 競賽"
+          }
+        }
+      ]
+    },
+    {
+      "key": "scholarships",
+      "title": "獎學金與補助",
+      "note": "示範報告未放此類項目",
+      "items": []
+    },
+    {
+      "key": "esp32",
+      "title": "ESP32／嵌入式硬體",
+      "note": "示範報告未放此類項目",
+      "items": []
+    }
+  ]
+}
