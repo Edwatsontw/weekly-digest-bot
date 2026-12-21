@@ -141,3 +141,30 @@ def reminder_embed(item: dict, days_left: int, deadline: str) -> discord.Embed:
                       description=_cut(f"截止日：{deadline}\n{value}", 4000), color=0xE74C3C)
     e.set_footer(text="每週資訊追蹤｜截止前提醒")
     return e
+
+
+def _snippet(text: str, keyword: str, width: int = 60) -> str:
+    """關鍵字前後各一小段，讓人知道為什麼找到這項。"""
+    i = (text or "").lower().find(keyword.lower())
+    if i < 0:
+        return ""
+    start = max(0, i - width)
+    return ("…" if start else "") + text[start:i + len(keyword) + width].strip() + "…"
+
+
+def search_embed(keyword: str, rows) -> discord.Embed:
+    """/search 的結果卡片。rows 是 store.search 的結果。"""
+    e = discord.Embed(title=_cut(f"🔍「{keyword}」找到 {len(rows)} 項", 256), color=0x9B59B6)
+    for r in rows[:FIELDS_PER_EMBED]:
+        lines = []
+        if r["deadline"]:
+            lines.append(f"**截止**：{r['deadline']}")
+        if r["section"]:
+            lines.append(f"**分類**：{r['section']}")
+        hit = _snippet(r["page_text"] or "", keyword) if not r["in_name"] else ""
+        if hit:
+            lines.append(f"**網頁內容**：{hit}")
+        lines.append(f"🔗 [來源]({r['url']})")
+        e.add_field(name=_cut(r["name"], FIELD_NAME_MAX), value=_cut("\n".join(lines), FIELD_VALUE_MAX), inline=False)
+    e.set_footer(text="資料來自每週報告和爬蟲抓的官方網頁")
+    return e

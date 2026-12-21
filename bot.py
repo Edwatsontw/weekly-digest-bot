@@ -23,6 +23,8 @@ from dotenv import load_dotenv
 
 import render
 import reminders
+import crawler
+import store
 
 HERE = Path(__file__).resolve().parent
 load_dotenv(HERE / ".env")
@@ -74,6 +76,7 @@ except ValueError:
 
 RAW_BASE = f"https://raw.githubusercontent.com/{REPO}/{BRANCH}/"
 STATE_FILE = HERE / "state.json"
+DB_FILE = HERE / "digest.db"   # 爬蟲建立的資料庫，只在這台電腦上
 
 
 # ---------- 狀態（記錄推過哪一期） ----------
@@ -116,6 +119,8 @@ class DigestBot(discord.Client):
         self.tree = app_commands.CommandTree(self)
         self.http_session: aiohttp.ClientSession | None = None
         self.state = load_state()
+        self.db = store.connect(DB_FILE)
+        self.building = False
 
     async def setup_hook(self):
         self.http_session = aiohttp.ClientSession()
@@ -160,6 +165,7 @@ class DigestBot(discord.Client):
         self.state["last_posted"] = latest["date"]
         save_state(self.state)
         log.info("已推送 %s 的報告", latest["date"])
+        self.loop.create_task(self.safe_build("新報告建資料庫"))
         return f"已推送 {latest['date']} 的報告。"
 
     async def safe_check(self, reason: str):
@@ -173,6 +179,7 @@ class DigestBot(discord.Client):
         await self.wait_until_ready()
         await self.safe_check("啟動檢查")
         await self.safe_remind("啟動提醒檢查")
+        await self.safe_build("啟動建資料庫")
 
     @tasks.loop(time=PUSH_TIME)
     async def weekly_push(self):
@@ -204,6 +211,27 @@ class DigestBot(discord.Client):
     async def safe_remind(self, reason: str):
         try:
             log.info("%s：%s", reason, await self.send_reminders())
+        except Exception:
+            log.exception("%s時發生錯誤", reason)
+
+    async def build_database(self) -> str:
+        """把最新一期報告的項目存進資料庫，並爬每個官方網址的網頁內容。"""
+        if self.building:
+            return "資料庫正在更新中。"
+        report = await self.latest_report()
+        if not report:
+            return "repo 裡還沒有任何報告。"
+        self.building = True
+        try:
+            st = await crawler.crawl_report(self.http_session, self.db, report, log)
+        finally:
+            self.building = False
+        return (f"{report.get('date')} 這期 {st['items']} 項已存進資料庫，"
+                f"爬到 {st['crawled']} 個網頁，{st['skipped']} 個跳過；資料庫共 {store.count(self.db)} 項。")
+
+    async def safe_build(self, reason: str):
+        try:
+            log.info("%s：%s", reason, await self.build_database())
         except Exception:
             log.exception("%s時發生錯誤", reason)
 
@@ -284,6 +312,34 @@ async def check(interaction: discord.Interaction):
     except Exception as e:
         log.exception("手動檢查失敗")
         msg = f"檢查失敗：{e}"
+    await interaction.followup.send(msg, ephemeral=True)
+
+
+@bot.tree.command(name="search", description="用關鍵字查機器人資料庫裡的比賽和獎學金")
+@app_commands.describe(keyword="例如：黑客松、ESP32、AI、獎學金")
+async def search(interaction: discord.Interaction, keyword: str):
+    keyword = keyword.strip()[:50]
+    if not keyword:
+        await interaction.response.send_message("請輸入關鍵字。", ephemeral=True)
+        return
+    rows = store.search(bot.db, keyword)
+    if not rows:
+        total = store.count(bot.db)
+        tip = "資料庫還是空的，等報告推送後會自動建立。" if not total else f"資料庫共 {total} 項，換個關鍵字試試。"
+        await interaction.response.send_message(f"找不到「{keyword}」。{tip}")
+        return
+    await interaction.response.send_message(embed=render.search_embed(keyword, rows))
+
+
+@bot.tree.command(name="crawl", description="立刻用最新報告重建資料庫（爬官方網頁）")
+@app_commands.default_permissions(manage_guild=True)
+async def crawl(interaction: discord.Interaction):
+    await interaction.response.defer(thinking=True, ephemeral=True)
+    try:
+        msg = await bot.build_database()
+    except Exception as e:
+        log.exception("建資料庫失敗")
+        msg = f"建資料庫失敗：{e}"
     await interaction.followup.send(msg, ephemeral=True)
 
 
